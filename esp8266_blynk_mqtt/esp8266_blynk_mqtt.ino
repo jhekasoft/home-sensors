@@ -23,8 +23,8 @@
 
 #ifdef TM1637_USE
   #include <TM1637Display.h>
-  #define TM1637_CLK 2
-  #define TM1637_DIO 0
+  #define TM1637_CLK 2 // D3
+  #define TM1637_DIO 0 // D4
 
   // Degree symbol
   const uint8_t celsius[] = {
@@ -33,7 +33,7 @@
 #endif
 
 // Errors
-// const int ERR_NO_WIFI = 101;
+const int ERR_NO_WIFI = 101;
 // const int ERR_NO_BLYNC = 110;
 // const int ERR_NO_BLYNC_AUTH = 111;
 // const int ERR_NO_NTC = 112;
@@ -42,11 +42,11 @@ const int ERR_NO_BME = 201;
 char auth[] = BLYNK_AUTH_TOKEN;
 
 #ifndef WIFIMANAGER_AP_NAME
-#define WIFIMANAGER_AP_NAME "HomeSensors"
+  #define WIFIMANAGER_AP_NAME "JHomeSensors"
 #endif
 
 #ifndef WIFIMANAGER_AP_PASSWORD
-#define WIFIMANAGER_AP_PASSWORD ""
+  #define WIFIMANAGER_AP_PASSWORD ""
 #endif
 
 BlynkTimer publishTimer;
@@ -58,6 +58,8 @@ float humidity = 0;
 float pressure = 0;
 int timeDec = 0;
 char timeStr[5];
+
+void displayError(int errorCode);
 
 #ifdef BME280_USE
   Adafruit_BME280 bme; // I2C BME
@@ -74,11 +76,16 @@ char timeStr[5];
   int TM1637Stage = 1;
 #endif
 
+void onWiFiConfigPortalStart(WiFiManager*) {
+  displayError(ERR_NO_WIFI);
+}
+
 bool connectWiFi() {
   Serial.println("Connecting to saved Wi-Fi or starting configuration portal...");
   WiFiManager wifiManager;
   wifiManager.setConnectTimeout(20);
   wifiManager.setConfigPortalTimeout(180);
+  wifiManager.setAPCallback(onWiFiConfigPortalStart);
 
   if (wifiManager.autoConnect(WIFIMANAGER_AP_NAME, WIFIMANAGER_AP_PASSWORD)) {
     Serial.print("Connected to ");
@@ -210,15 +217,19 @@ void displayTimerEvent() {
   #endif
 
   #ifdef TM1637_USE
-    if(TM1637Stage == 1) {
+    #if defined(BME280_USE) || defined(DHT11_USE) // We have meteo sensor
+      if(TM1637Stage == 1) {
+        display.showNumberDecEx(timeDec, 0b00000000, true, 4, 0);
+        TM1637Stage = 2;
+      } else {
+        int temperatureDec = (int)(temperature*10);
+        display.showNumberDecEx(temperatureDec, 0b01000000, false, 3);
+        display.setSegments(celsius, 1, 3);
+        TM1637Stage = 1;
+      }
+    #else // No meteo sensor, just time
       display.showNumberDecEx(timeDec, 0b00000000, true, 4, 0);
-      TM1637Stage = 2;
-    } else {
-      int temperatureDec = (int)(temperature*10);
-      display.showNumberDecEx(temperatureDec, 0b01000000, false, 3);
-      display.setSegments(celsius, 1, 3);
-      TM1637Stage = 1;
-    }
+    #endif
   #endif
 }
 
